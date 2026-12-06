@@ -1,6 +1,7 @@
 // The tree children in the world: one pooled figure each, dressed from its own seed and its equipment, posed from
 // skeletal keys by what the engine says it does (timed to the engine's contact moments), hidden and unposed
 // off screen, and a little puff where one was struck down.
+import { pulsePhase } from './unit-pulse';
 import { hideSproutShadow, keepSproutShadow, placeSproutShadow } from './sprout-ground-shadow';
 import { Product } from '../../engine/src/building-catalog';
 import { CombatCue, type CombatEvent } from '../../engine/src/combat-events';
@@ -538,7 +539,8 @@ export function moveSprout(
   // The ending's cheer: every child standing hops on a beat of its own with what it holds raised, now and then a few
   // gilt leaves from its feet. -1 while it is not hopping.
   const cheerHop = s.cheer >= 0 && town.peace && !s.reducedMotion && !walking && !swing && !work && !person.inside
-    ? cheerPhase(s.cheer, town.map().seed(), person.id) : -1;
+    ? cheerPhase(s.cheer, town.map().seed(), person.id)
+    : !s.reducedMotion && !swing && !work && !person.inside ? pulsePhase(s, person.id, now) : -1;
   const sinceWake = now - sprite.wakeAt,
     risen = makingTiming.down + makingTiming.stand,
     waking = !s.sceneView && sinceWake < risen + makingTiming.hop,
@@ -621,7 +623,7 @@ export function moveSprout(
     clip = 'hop';
     sampleClip(pose, 'hop', Math.min(1, cheerHop), false);
     const jump = Math.floor(s.cheer / cheerRules.period + hash01(town.map().seed(), person.id, 0xc4ee));
-    if (cheerHop < 0.5 && cheered.get(sprite) !== jump && hash01(town.map().seed(), person.id, jump, 0x1eaf) < cheerRules.leaves) {
+    if (s.cheer >= 0 && cheerHop < 0.5 && cheered.get(sprite) !== jump && hash01(town.map().seed(), person.id, jump, 0x1eaf) < cheerRules.leaves) {
       cheered.set(sprite, jump);
       burstAt(s, town, 'birth-leaf', { foot, lift: 3, seed: (person.id * 2654435761 + jump) >>> 0, at: now });
     }

@@ -28,6 +28,7 @@ import { heartBlow } from './heartening';
 import { riposte } from './kind-skills';
 import { bounded } from './play-area';
 import { bandPress } from './band-press';
+import { noteFelled, noteHarm } from './unit-deeds';
 import { besieged, campTier, flowRate, flowSwell, gameMinutes, groupGap, groupRanks, groupSize, hardnessNow, pressBrutes, pressOn, pressToughness, raidMuster, raidRoom, siegeMonsterLevel, siegeRaids } from './raid-progression';
 import { beyond, firstRaidSent, gateActive, gateCenter, raidableBuilding, streamMuster, musterRules } from './gate-progression';
 import { attackDamage, attackReach, combatItem, damageTakenMultiplier, raisedShield } from './equipment';
@@ -395,6 +396,7 @@ export function hurtCreature(this: CombatTown, foe: Monster, damage: number, by:
   if (foe.rank === MonsterRank.Den) this.combatState.struckAt.set(foe.id, this.time);
   damage = foeBlowTaken(this, foe, damage);
   if (damage < 0) return false;
+  if (foe.animal === null) noteHarm(this, by, Math.min(damage, foe.health));
   foe.health = f(foe.health - damage);
   if (foe.health > 0) return false;
   if (!by) return true;
@@ -456,6 +458,7 @@ export function tallyKill(this: TownState, foe: Monster): void {
   this.combatState.forgetCreature(foe.id);
   if (killer) ++killer.kills;
   if (foe.animal === null) ++this.chronicle.monstersSlain;
+  if (foe.animal === null) noteFelled(this, killer);
   if (foe.rank === MonsterRank.Guardian && foe.brood === foe.id) ++this.chronicle.guardiansSlain;
   this.emit(CombatCue.Kill, foe.position, { person: killer?.id ?? -1, creature: foe.id });
   // Surtr's fall wins the campaign (`campaign-steps.ts`): nothing more is given for it.

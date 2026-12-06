@@ -8,17 +8,21 @@ import { rangeRules } from './sprout-rules';
 const shotWeapon = (p: Person): boolean => combatItem(p)?.visual === 'bow' || combatItem(p)?.visual === 'staff';
 
 export const rankRules = {
-  bruteHealth: 1.8,
-  bruteStrength: 1.5,
+  /** A brute is worth about three tree children (2026-12-06; it was 1.8 and 1.5). */
+  bruteHealth: 3,
+  bruteStrength: 2,
   brutePace: 0.75,
   stalkerHealth: 0.6,
   stalkerPace: 1.4,
   /** The smallest body in a brood. A raiding pack also has the endurance of its march. */
-  swarmerHealth: 0.45,
-  swarmerStrength: 1.4,
+  /** No longer one-blow fodder (2026-12-06): about 0.6 of a grunt in health and in bite a second (with `swarmBite` and
+   * its quicker pause); it was 0.45 and 1.4, as much bite a second as a grunt. */
+  swarmerHealth: 0.6,
+  swarmerStrength: 0.8,
   swarmerPace: 1.3,
   swarmerPause: 0.6,
-  spitterHealth: 0.3,
+  /** About one tree child with its shots (2026-12-06; it was 0.3). */
+  spitterHealth: 0.6,
   /** A spitter bites a little less a second than a grunt (1.4 over its 1.8 pause), since it strikes from afar; it was
    * 0.7, about two fifths. */
   spitterStrength: 1.4,

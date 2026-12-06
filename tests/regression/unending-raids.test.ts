@@ -62,13 +62,13 @@ describe('raids that never stop', () => {
     expect(flowRate(10, 60, false, 0)).toBe(410);
     // Every three seconds a few set out; what is left over of the flow is taken by lot.
     expect(groupGap(0, 0.5)).toBe(3);
-    expect([groupSize(50, 3, 0.4), groupSize(50, 3, 0.6), groupSize(1000, 3, 0)]).toEqual([3, 2, 40]);
-    // A quarter shoot from day 1, two fifths by minute twenty-four (day 9); a tenth are plain and the rest the swarm.
-    expect([0.2, 0.3, 0.4].map((roll) => flowRank(0, roll))).toEqual([MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
-    expect([0.1, 0.5, 0.6, 0.7].map((roll) => flowRank(20, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
-    expect(groupRanks(4, 20, (i) => [0.7, 0.5, 0.1, 0.6][i])).toEqual([MonsterRank.Brute, MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter]);
+    expect([groupSize(50, 3, 0.4), groupSize(50, 3, 0.6), groupSize(1000, 3, 0)]).toEqual([3, 2, 12]);
+    // A quarter shoot from day 1, two fifths by minute twenty-four (day 9); two fifths are plain and the rest the swarm.
+    expect([0.2, 0.3, 0.7].map((roll) => flowRank(0, roll))).toEqual([MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
+    expect([0.1, 0.5, 0.6, 0.97].map((roll) => flowRank(20, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
+    expect(groupRanks(4, 20, (i) => [0.97, 0.5, 0.1, 0.6][i])).toEqual([MonsterRank.Brute, MonsterRank.Grunt, MonsterRank.Swarmer, MonsterRank.Spitter]);
     // Past the cap the horde grows in bulk: brutes keep taking the swarm's share, a third of the flow by the hour.
-    expect([0.3, 0.7, 0.8, 0.9].map((roll) => flowRank(60, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt, MonsterRank.Swarmer]);
+    expect([0.3, 0.7, 0.9].map((roll) => flowRank(60, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter, MonsterRank.Grunt]);
     expect([0.34, 0.36].map((roll) => flowRank(120, roll))).toEqual([MonsterRank.Brute, MonsterRank.Spitter]);
     // The flow swells and lulls by the world's seed, smoothly, never pouring evenly.
     const swells = [...Array(2000).keys()].map((hundredth) => flowSwell(5, 0, hundredth / 100));

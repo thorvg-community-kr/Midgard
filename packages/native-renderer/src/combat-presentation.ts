@@ -15,6 +15,7 @@ import { updateAesir } from './world-aesir';
 import { updateKindSkillFx } from './kind-skill-fx';
 import { updateShotsInFlight } from './shots-in-flight';
 import { updateUnitBars } from './unit-bars';
+import { updateUnitDeeds } from './unit-deeds-look';
 import type { WorldRendererState } from './world-renderer-state';
 
 export { viewTrauma, worldShake } from './combat-effects';
@@ -31,6 +32,7 @@ export function updateCombatPresentation(
   updateBossWrecks(s, town);
   updateGiantCryLook(s, town);
   updateUnitBars(s, town, selected);
+  updateUnitDeeds(s, town);
   updateShotsInFlight(s, town);
   updateCombatEffects(s, town);
   updateOdinSkillFx(s, town);

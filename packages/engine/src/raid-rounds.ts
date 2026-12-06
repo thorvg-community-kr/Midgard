@@ -16,6 +16,7 @@
 //          the next comes at the following dawn. The days counted are the rounds fought, never the sunrises.
 // The day reached is one `round:<n>` entry of `town.told` (`roundReached`); the rest is transient: a load begins at
 // dawn, or at dusk to fight out the raiders a save still holds.
+import { closeDay } from './unit-deeds';
 import { bandFill } from './band-press';
 import { MonsterRank } from './combat-events';
 import { distance, type Point } from './geometry';
@@ -41,7 +42,7 @@ export const roundRules = {
   /** Seconds between two groups of the day's flow, half again early or late by the world's seed. */
   groupGap: 2,
   /** Raiders in one group at most. */
-  groupMost: 40,
+  groupMost: 12,
   /** The day's flow is the stream's at `minutesPerDay` of play a day (day 1 at the stream's first minute). */
   minutesPerDay: 3,
   /** The day keeps this many raiders afield through its battle, `fillPerDay` more each day up to the cap: what falls is
@@ -52,8 +53,10 @@ export const roundRules = {
   /** The share of a night before a boss's day (the user, 2026-12-06: the waits before days 1, 4 and 7 are good, the
    * others a little shorter; a boss's day comes sooner). */
   bossEve: 0.7,
-  fillFirst: 36,
-  fillPerDay: 8,
+  // Near-symmetric since 2026-12-06: about as many afield as the band has fighters, 11 on day 1 to 51 on day 9 (it was
+  // 36 and 8 a day), each worth about one tree child.
+  fillFirst: 11,
+  fillPerDay: 5,
   /** The day's flow against the stream's (it was 1.5 while 100 to 200 stood afield): with few afield most of the flow is
    * the cap's pressure, so a thin flow keeps the first days from hardening at once and the late ones pressing hard. */
   thick: 0.2,
@@ -365,6 +368,7 @@ export function beginDay(town: TownState): boolean {
   const state = states.get(town);
   if (!state || state.phase !== 'dawn' || !invasionDials().stream || town.told.includes(sagaWon)) return false;
   state.round += 1;
+  closeDay(town, state.round);
   keepRound(town, state.round);
   enter(town, state, 'round');
   state.nextGroup = town.time;

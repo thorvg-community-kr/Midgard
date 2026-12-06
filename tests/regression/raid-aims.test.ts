@@ -97,6 +97,6 @@ describe('raiders and buildings', () => {
       [child.position, child.path] = [{ ...spot }, []];
     }
     expect(child.health).toBe(1);
-    expect(tent.health).toBeLessThan(0.98);
+    expect(tent.health).toBeLessThan(0.99);
   });
 });

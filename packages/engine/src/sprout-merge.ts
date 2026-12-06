@@ -6,6 +6,7 @@
 // their middle, stand in a ring round it a moment and fold into it (`stepMerges`, `stepMergeCall`, the calls in
 // `merge-calls.ts`). A tier is kept in `Person.level`, which a tree child never used, so nothing new is saved and an
 // older save loads as the first tier; a call is transient, and a load simply forgets it.
+import { foldDeeds } from './unit-deeds';
 import { preparing } from './battle-state';
 import { free } from './after-fight';
 import { callOf, callSpot, mergeCalls, type MergeCall } from './merge-calls';
@@ -107,6 +108,7 @@ function mergeFour(town: Town, four: Person[], kind: UnitType): Merge {
   keeper.level = sproutTier(keeper) + 1;
   keeper.health = 1;
   settleUnitStats(town, keeper);
+  foldDeeds(town, keeper.id, rest.map((p) => p.id));
   town.notify(`Merged: ${unitType(kind).name} rank ${rankWord(keeper.level)}`);
   return { at: town.time, keeper: keeper.id, tier: keeper.level, kind, absorbed: rest.map((p) => ({ id: p.id, from: { ...p.position } })) };
 }

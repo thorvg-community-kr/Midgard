@@ -127,6 +127,7 @@ describe('a tree child at work', () => {
       fought ||= workers.some((p) => p.activity === Activity.Fighting);
     });
     expect(fought).toBe(true);
-    expect(raider.health).toBeLessThanOrEqual(0);
+    // A raider is worth about one warrior (2026-12-06): four workers with their tools hurt it before it fells them.
+    expect(raider.health).toBeLessThan(raider.vigor * 0.8);
   });
 });

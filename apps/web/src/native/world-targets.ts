@@ -1,3 +1,4 @@
+import { deedsOf } from '../../../../packages/engine/src/unit-deeds';
 import { varietyNames, varietyOf, workerVarietyNames, workerVarietyOf } from '../../../../packages/engine/src/kind-varieties';
 import { heldInHand } from '../../../../packages/engine/src/sprout-gear';
 import { isSprout } from '../../../../packages/engine/src/sprouts';
@@ -76,6 +77,9 @@ export function worldTarget(app: GameCommandApp, ref: WorldObjectRef): WorldTarg
         const worker = p && isSprout(p) ? workerVarietyOf(p) : null;
         if (worker) name = workerVarietyNames[worker];
         if (held) name = `${name}: ${held.name}`;
+        // What it has felled, so a veteran is told apart (`unit-deeds.ts`).
+        const felled = p && isSprout(p) ? deedsOf(town, p.id)?.all.felled ?? 0 : 0;
+        if (felled > 0) name = `${name} · ${felled} felled`;
       }
       break;
     case 'building': {

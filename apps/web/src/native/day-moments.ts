@@ -17,6 +17,10 @@ import { distance } from '../../../../packages/engine/src/geometry';
 import type { GameAppState } from './game-app-state';
 import { bossFallHolds } from './boss-fall-moment';
 import { floatingWords, inkOf } from './floating-words';
+import { dayAccount, lastDayAccount, type DayAccount, type DeedKind } from '../../../../packages/engine/src/unit-deeds';
+import { kindColour } from '../../../../packages/engine/src/kind-colours';
+import { unitTypeOf, type UnitType } from '../../../../packages/engine/src/unit-types';
+import { varietyNames, varietyOf, workerVarietyNames, workerVarietyOf } from '../../../../packages/engine/src/kind-varieties';
 
 /** The moments' times, in seconds of the frame clock. */
 export const dayMomentRules = {
@@ -33,6 +37,8 @@ export const dayMomentRules = {
   heldIn: 0.3,
   heldCount: 0.7,
   heldEnd: 3.4,
+  /** With the day's account under it the strip stands longer, so its lines can be read. */
+  heldAccountEnd: 6,
   /** A card is shown only when its moment was seen within this many seconds of the world's clock. */
   fresh: 1.5,
   /** The formation's kick: this many raiders within `near` tiles of a placed tree child, once a day. */
@@ -58,7 +64,41 @@ interface HeldCard {
   levels: number;
   /** Whether the dawn's counts were seen, so the numbers are the day's own. */
   counted: boolean;
+  /** Who did what this day (`unit-deeds.ts`), and the comparison with the day before. */
+  account: AccountLine[];
+  best: string;
+  growth: string;
 }
+interface AccountLine {
+  kind: DeedKind;
+  name: string;
+  felled: number;
+  share: number;
+}
+const kindWords: Record<DeedKind, string> = { odin: 'Odin', warrior: 'Warriors', archer: 'Archers', mage: 'Mages', worker: 'Workers', other: 'Towers' };
+const fighterKinds: DeedKind[] = ['warrior', 'archer', 'mage'];
+const perFighter = (a: DayAccount): number =>
+  a.fighters > 0 ? fighterKinds.reduce((n, k) => n + (a.kinds.get(k)?.felled ?? 0), 0) / a.fighters : 0;
+/** The day's account as lines for the strip: who felled what, the best of the day and the band's growth. */
+function accountOf(app: GameAppState): Pick<HeldCard, 'account' | 'best' | 'growth'> {
+  const town = app.town,
+    now = dayAccount(town),
+    last = lastDayAccount(town),
+    total = [...now.kinds.values()].reduce((n, d) => n + d.damage, 0) || 1;
+  const account = [...now.kinds].filter(([, d]) => d.felled > 0 || d.damage > 0)
+    .map(([kind, d]) => ({ kind, name: kindWords[kind], felled: d.felled, share: d.damage / total }))
+    .sort((a, b) => b.felled - a.felled);
+  let best = '';
+  const p = now.best ? town.person(now.best.id) : undefined;
+  if (p && now.best) {
+    const v = varietyOf(town, p), w = workerVarietyOf(p);
+    best = `Best: ${v ? varietyNames[v] : w ? workerVarietyNames[w] : unitName(unitTypeOf(p))} · ${now.best.felled} felled`;
+  }
+  const growth = last && last.fighters > 0 && now.fighters > 0
+    ? `Felled a fighter: ${perFighter(now).toFixed(1)} (yesterday ${perFighter(last).toFixed(1)})` : '';
+  return { account, best, growth };
+}
+const unitName = (t: UnitType): string => ({ worker: 'Worker', warrior: 'Warrior', archer: 'Archer', mage: 'Mage' })[t];
 interface Watch {
   town: object | null;
   now: number;
@@ -129,6 +169,7 @@ export function dayMomentsFrame(app: GameAppState, now: number): void {
       lost: dawn ? w.lost - dawn.lost : 0,
       levels: dawn ? Math.max(0, odin.level - dawn.level) : 0,
       counted: !!dawn,
+      ...accountOf(app),
     };
   }
   // A boss's fall has its own strip; the day's summary comes when it has passed.
@@ -138,7 +179,7 @@ export function dayMomentsFrame(app: GameAppState, now: number): void {
   }
   const past = (card: DayCard | HeldCard, end: number) => now - card.at > end || town.time - card.world > end * 4 + 2;
   if (w.card && past(w.card, w.card.step ? r.stepEnd : r.end)) w.card = null;
-  if (w.held && past(w.held, r.heldEnd)) w.held = null;
+  if (w.held && past(w.held, w.held.account.length ? r.heldAccountEnd : r.heldEnd)) w.held = null;
   // The first time in a day that a large group of the horde stands at the formation.
   if ((rounds.phase === 'round' || rounds.phase === 'dusk') && w.punchDay !== day && !app.theme.reducedMotion) {
     const placed = slotsOf(town).flatMap((slot) => {
@@ -230,7 +271,8 @@ function heldCard(app: GameAppState, card: HeldCard, t: number, width: number, h
   const c = app.context,
     r = dayMomentRules,
     still = !!app.theme.reducedMotion,
-    { shown, lift } = shownAt(t, r.heldEnd, still);
+    end = card.account.length ? r.heldAccountEnd : r.heldEnd,
+    { shown, lift } = shownAt(t, end, still);
   if (shown <= 0) return;
   const title = `Day ${card.day} held`,
     size = Math.min(26, Math.max(19, width / 24)),
@@ -243,8 +285,10 @@ function heldCard(app: GameAppState, card: HeldCard, t: number, width: number, h
         ]
       : [],
     cell = 92,
-    w = Math.min(width - 32, Math.max(c.textWidth(title, size, true) + 64, figures.length * cell + 32)),
-    h = Math.round(size * 1.6 + (figures.length ? 44 : 0) + 8),
+    lineH = 20,
+    lines = card.account.length + (card.best ? 1 : 0) + (card.growth ? 1 : 0),
+    w = Math.min(width - 32, Math.max(c.textWidth(title, size, true) + 64, figures.length * cell + 32, lines ? 300 : 0)),
+    h = Math.round(size * 1.6 + (figures.length ? 44 : 0) + 8 + (lines ? lines * lineH + 10 : 0)),
     strip = new Rect(Math.round((width - w) / 2), Math.round(Math.max(170, height * 0.19) + lift), Math.round(w), h);
   c.layer(new Rect(0, 0, width, height), () => {
     tag(c, strip, { cut: 6, lip: 3 });
@@ -259,7 +303,50 @@ function heldCard(app: GameAppState, card: HeldCard, t: number, width: number, h
       c.text(new Rect(x, row + 22, cell, 16), word, app.theme.inkMuted, 12, true, Align.Center);
       if (i) c.rect(new Rect(Math.round(x), row + 6, 1, 28), tone(palette.hudPaper.shade));
     });
+    accountLines(app, card, count, strip, row + (figures.length ? 44 : 0) + 4, lineH);
   }, Math.round(255 * shown));
+}
+/** The day's account under the strip's counts: a line a kind (a diamond of its colour, its name, what it felled and a
+ * bar of its share of the day's harm), then the best unit and the band's growth against the day before. */
+function accountLines(app: GameAppState, card: HeldCard, count: number, strip: Rect, top: number, lineH: number): void {
+  const c = app.context,
+    pad = 14,
+    left = strip.x + pad,
+    right = strip.x + strip.w - pad,
+    barW = Math.min(90, Math.round(strip.w * 0.28)),
+    barX = right - barW;
+  let y = top;
+  if (card.account.length) c.rect(new Rect(left, y - 4, right - left, 1), tone(palette.hudPaper.shade));
+  for (const line of card.account) {
+    const colour = line.kind === 'odin' ? palette.woad : line.kind === 'other' ? palette.stone : kindColour(line.kind as UnitType),
+      cy = y + lineH / 2,
+      d = 5;
+    // A diamond of the kind's colour, two flat tones.
+    c.paint(JSON.stringify(['deed-diamond', line.kind, Math.round(left), Math.round(cy)]), () => {
+      const scene = new c.tvg.Scene();
+      for (const [dx, rgb] of [[1, colour.shade], [0, colour.lit]] as const) {
+        const s = new c.tvg.Shape().moveTo(left + d + dx, cy - d + dx).lineTo(left + 2 * d + dx, cy + dx).lineTo(left + d + dx, cy + d + dx).lineTo(left + dx, cy + dx).close();
+        s.fill(rgb[0], rgb[1], rgb[2], 255);
+        scene.add(s);
+        s.dispose();
+      }
+      return scene;
+    });
+    c.text(new Rect(left + 2 * d + 8, y, barX - left - 24, lineH), `${line.name} ${Math.round(line.felled * count)} felled`, app.theme.ink, 13, true, Align.Start);
+    c.rect(new Rect(barX, cy - 2, barW, 4), tone(palette.hudPaper.shade));
+    const fill = Math.round(barW * line.share * count);
+    if (fill > 0) {
+      c.rect(new Rect(barX, cy - 2, fill, 4), tone(colour.shade));
+    }
+    y += lineH;
+  }
+  for (const words of [card.best, card.growth]) {
+    if (!words) {
+      continue;
+    }
+    c.text(new Rect(left, y, right - left, lineH), words, app.theme.inkMuted, 13, true, Align.Start);
+    y += lineH;
+  }
 }
 /**
  * A step's emblem, flat in two tones: for the frost a six-armed rune of rime, sharp as ice is; for Muspell a flame of

@@ -79,14 +79,17 @@ export const siegeRaids = {
   swellSeconds: 40,
   /** Before rank adjustments. Three times the health and half again the bite of the horde of 200 (2026-12-03), so a
    * plain raider takes three to six blows of a tree child and a held line loses some of its children each day. */
-  health: 10,
+  /** Near-symmetric since 2026-12-06 (the user: "the opponents die far too easily, and our allies are just as many, so
+   * it is too asymmetric"): a plain raider is worth about one tree child, so it is half again as tough (it was 10; 1.3
+   * of it folded out of `dayPress`) and bites 7 times as hard (0.088), and a third as many stand afield. */
+  health: 15,
   /** The horde's own raiders (not a boss) take this many times `health` (the user, 2026-12-04: "the common monsters
    * with 1.2 times the health"). */
   minionHealth: 1.2,
   /** Tougher and harder biting again on 2026-12-03 (the user: "harder from day 1, stronger enemies"; they were 7.5 and
    * 0.094). */
   // 0.8 of 0.11 since 2026-12-05 (the user had it halved, found that too easy, then: "make the enemies' attack 0.8 times").
-  strength: 0.088,
+  strength: 0.62,
   /** Might beyond `mightFree` adds `flowMight` raiders a minute to every place's flow for each point more, while the dial
    * `might` is on (off by default: with the rounds a day is the flow over its span, so a settlement that grew strong
    * brought ever larger days, levels and might again, and a day sixteen of a hundred thousand raiders that lasted half an
@@ -94,12 +97,12 @@ export const siegeRaids = {
   mightFree: 20,
   flowMight: 0.25,
   /** Raiders in one group at most. */
-  groupMost: 40,
+  groupMost: 12,
   /** The night's flow is this much thicker, and winter's. */
   nightFlow: 1.3,
   winter: 1.3,
   /** Share of the flow that are plain fighters; the rest are the small, quick swarm unless a brute or a spitter. */
-  plain: 0.1,
+  plain: 0.4,
   /** From minute `brutesFrom` a brute's share of the flow grows by `bruteGrowth` a minute up to `bruteMost`. */
   brutesFrom: 4,
   bruteGrowth: 0.01,
@@ -128,7 +131,7 @@ export const siegeRaids = {
   rangedFull: 24,
   /** Raiders alive at once, bosses and what a boss calls apart: few and tough (2026-12-03; it was 200, then 80, then
    * 100), the days' own numbers under it (`dayFill`), a strong band's more (`bandFill`). */
-  mostRaiders: 130,
+  mostRaiders: 60,
   /** Past the cap the horde grows in bulk and toughness, not count: every raider the flow would send while the cap
    * holds it back is pressure, a sum that fades over `pressSeconds` (`pressure`). Each point of it raises a brute's
    * share of the next groups by `pressBrutes`, up to `pressBrutesMost` more (a brute's share never past `brutesAll`),
@@ -145,7 +148,8 @@ export const siegeRaids = {
   raiderBite: 8,
   /** A raider's blow on a building is this much harder, so a group nobody answers fells a tent in one to three minutes
    * while a defended settlement keeps growing (the user, 2026-11-30, of sixteen: "Why raise it by 16 times... lower it."). */
-  wallBite: 4,
+  // Half of what it was (4) since each raider bites 7 times as hard and a third as many come (2026-12-06).
+  wallBite: 2,
   /** A run must end, and later is harder, without more raiders on the field (the cap holds the frame): from minute
    * `hardenFrom` every raider that sets out has its health and bite raised by `harden` for every minute past it,
    * compounded (`hardness`). Hard by default (the user, 2026-12-01: "I like it hard."): the scripted player falls
@@ -313,11 +317,16 @@ export const hardnessNow = (town: TownState): number => {
 /** With the band's press off (`bandPressRules.on`, the same day) the later days carry in fixed numbers what a strong
  * band used to be pressed by: days 4 to 6 a quarter more, days 7 to 9 half again (it was
  * [1.45, 0.65, 0.85, 1.25, 1.05, 1.05, 1.45, 1.05, 1.45]). */
-export const dayPress: readonly number[] = [1.45, 0.65, 0.85, 1.55, 1.3, 1.3, 2.2, 1.6, 2.2];
+/** Re-centred near 1 on 2026-12-06 with the near-symmetric raiders: 1.3 of it is in `siegeRaids.health` and `strength`
+ * now, and the fire's days a little less, since a grunt of day 9 felled a tree child in four seconds (it was
+ * [1.45, 0.65, 0.85, 1.55, 1.3, 1.3, 2.2, 1.6, 2.2]). */
+export const dayPress: readonly number[] = [1.12, 0.5, 0.65, 1.19, 1, 1, 1.3, 1, 1.3];
 /** The first days' raiders may be weaker: day 1 at `first` of their health and bite, rising evenly to whole by day
  * `whole`. Whole from day 1 since 2026-12-03 (the user: "harder from day 1, stronger enemies"; it was 0.6, so that
  * Odin's thrust felled a first raider in one blow: now it takes two). */
-export const earlyRaiders = { first: 0.8, whole: 3 };
+// 0.65 since 2026-12-06 (it was 0.8): with each raider worth about one tree child, Odin and the first night's handful
+// must still hold day 1.
+export const earlyRaiders = { first: 0.65, whole: 3 };
 const earlyWeakness = (day: number): number =>
   day < 1 ? 1 : Math.min(1, earlyRaiders.first + ((1 - earlyRaiders.first) * (day - 1)) / (earlyRaiders.whole - 1));
 /** What a boss calls (its swarm, its raised dead) stands outside the cap with the boss; kept in memory only, so after a

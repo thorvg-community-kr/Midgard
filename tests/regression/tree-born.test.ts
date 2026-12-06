@@ -116,7 +116,7 @@ describe('a tree child', () => {
     expect(attackDamage(fighter)).toBeCloseTo(ironBlow, 6);
     expect(+fighter.vitalityMultiplier().toFixed(2)).toBe(0.4);
   });
-  it('musters a group of the flow, and a plain one in it takes five blows of a wooden sword', () => {
+  it('musters a group of the flow, and a plain one in it takes eight blows of a wooden sword', () => {
     const town = newOdinTown(5),
       odin = odinOf(town)!;
     expect(town.place(Structure.Tent, town.world.camp(), 0)).toBe(true);
@@ -125,19 +125,19 @@ describe('a tree child', () => {
     makeSprout(town, TreeSpecies.GreenFir, odin.position);
     updateGateOpenings(town);
     expect(town.sendPack(gateOrder(town)[0])).toBe(7);
-    // At first a tenth of the flow is plain and the rest the swarm: this first group is all swarm.
-    expect(town.beasts.filter((m) => m.raider).map((m) => m.rank)).toEqual(Array(7).fill(MonsterRank.Swarmer));
+    // At first two fifths of the flow are plain and most of the rest the swarm.
+    expect(town.beasts.filter((m) => m.raider).map((m) => m.rank)).toEqual([...Array(3).fill(MonsterRank.Grunt), ...Array(4).fill(MonsterRank.Swarmer)]);
     const [raider] = sendRanks(town, gateOrder(town)[0], [MonsterRank.Grunt]),
       blows = (id: string | null) => {
         const p = makeSprout(town, TreeSpecies.GreenFir, odin.position);
         if (id) dealGear([p], { [id]: 1 });
         return Math.ceil(raider.health / attackDamage(p));
       };
-    expect(raider.health).toBeCloseTo(15.6);
-    // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's.
-    expect(raider.strength).toBeCloseTo(0.11142, 4);
+    expect(raider.health).toBeCloseTo(23.4);
+    // One of the dead, by the south-west strand: slower, harder blows, as much a second as a hound's; worth about one tree child.
+    expect(raider.strength).toBeCloseTo(0.785, 2);
     // The worker's fallback tool stays light. Fighters and better gear do more damage.
-    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([35, 10, 10, 5, 3]);
+    expect([null, 'short-bow', 'wooden-staff', 'wooden-sword', 'sword'].map(blows)).toEqual([52, 15, 15, 8, 4]);
   });
   it('has no needs: a day of work leaves it fed, rested, homeless and unpaid, and it never lies down', () => {
     const town = newOdinTown(5);

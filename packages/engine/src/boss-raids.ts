@@ -30,8 +30,9 @@ export const bossRules = {
   grow: 1.5,
   /** How much larger it stands than the guardian's own size among tree children, so it towers over Odin. */
   size: 1.5,
-  /** Its bite against a plain raider's. */
-  bite: 4,
+  /** Its bite against a plain raider's: 4 of the old raider's bite, kept as it was when the raiders' bite rose 7 times
+   * (2026-12-06). */
+  bite: 0.57,
   /** The slam: the mark's radius in tiles, how long it fills, the pause between slams and before the first, and how
    * far off it picks someone to slam. */
   slamRadius: 2.4,
@@ -50,8 +51,9 @@ export const bossRules = {
   throw: 1.6,
   /** The Rime giant calls a swarm at these shares of its health: `swarm` swarmers, `swarmGrow` more for each boss. */
   calls: [2 / 3, 1 / 3] as readonly number[],
-  swarm: 12,
-  swarmGrow: 4,
+  // A third of what it was (12 and 4) since each raider is worth about one tree child (2026-12-06).
+  swarm: 4,
+  swarmGrow: 1,
 };
 /** A boss's saved level is this plus its number, so a load knows it (stream raiders are 1, a champion 2). */
 export const bossLevel = 10;
