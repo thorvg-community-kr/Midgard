@@ -308,7 +308,9 @@ export const hardnessNow = (town: TownState): number => {
 };
 /** Each campaign day's own share of health and bite on top of the curve, day 1 first: a step's opening day has no boss
  * to carry it, so its raiders press harder (the user, 2026-12-05: "once rounds 1-2-3 are cleared it gets easy"). */
-export const dayPress: readonly number[] = [1.1, 0.5, 0.65, 0.95, 0.8, 0.8, 1.1, 0.8, 1.1];
+/** Raised by 1.3 across the board on 2026-12-06 (the user, playing it: "the game is far too easy"); it was
+ * [1.1, 0.5, 0.65, 0.95, 0.8, 0.8, 1.1, 0.8, 1.1], tuned to a scripted player that a person outplays. */
+export const dayPress: readonly number[] = [1.45, 0.65, 0.85, 1.25, 1.05, 1.05, 1.45, 1.05, 1.45];
 /** The first days' raiders may be weaker: day 1 at `first` of their health and bite, rising evenly to whole by day
  * `whole`. Whole from day 1 since 2026-12-03 (the user: "harder from day 1, stronger enemies"; it was 0.6, so that
  * Odin's thrust felled a first raider in one blow: now it takes two). */
