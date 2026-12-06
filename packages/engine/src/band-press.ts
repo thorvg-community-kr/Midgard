@@ -13,6 +13,10 @@ import { isFighterType } from './unit-types';
 import type { TownState } from './town-state';
 
 export const bandPressRules = {
+  /** Off since 2026-12-06 (the user: "however many units I add or upgrade, their effect cannot be seen"): raiders
+   * that toughen with the band's strength cancel every unit made and every card taken, so the days keep their own
+   * fixed numbers (`dayPress`) and a stronger band simply wins harder. */
+  on: false,
   /** The expected band power at each day's dawn, day 1 first (`bandPower`: the geometric mean of the scripted player's dawns on seed 455 over four runs, Odin included). */
   expected: [13, 15, 18, 44, 60, 85, 160, 240, 270] as number[],
   /** Raiders' health goes as (power / expected) to this power, under one so that growing stronger is still felt; never their
@@ -52,7 +56,7 @@ export function pressFor(power: number, day: number): number {
 const kept = new WeakMap<TownState, { day: number; press: number }>();
 /** The day's factor on its raiders' health, measured once a day (at its first muster). */
 export function bandPress(town: TownState): number {
-  if (!stepsOn() || town.combatField) return 1;
+  if (!bandPressRules.on || !stepsOn() || town.combatField) return 1;
   const day = roundReached(town), was = kept.get(town);
   if (was && was.day === day) return was.press;
   const press = pressFor(bandPower(town), day);

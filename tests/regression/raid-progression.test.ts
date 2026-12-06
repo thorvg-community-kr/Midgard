@@ -97,7 +97,7 @@ describe('the hardening', () => {
     const town = newOdinTown(5);
     town.told.push('round:9');
     town.time += 3600;
-    expect(+hardnessNow(town).toFixed(4)).toBe(2.1229);
+    expect(+hardnessNow(town).toFixed(4)).toBe(3.221);
   });
   it('grows the flow with the might of the settlement only while that dial is on', () => {
     // At minute 0, by day, outside winter: 110 raiders a minute, and a quarter more for each point of might past 20.
