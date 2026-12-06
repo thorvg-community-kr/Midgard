@@ -80,6 +80,9 @@ export function updateGiantCryLook(s: WorldRendererState, town: Town): void {
       continue;
     }
     for (let i = 0; i < 3; ++i) arc(i);
+    // A pale burst at its chest on the cry's first drawing, so the moment reads at the widest zoom.
+    burstAt(s, town, 'foe-hit-burst', { foot: e.position, lift: tall * 0.6, seed: seed + 5, at: e.at, scale: boss ? 3.2 : 2,
+      tones: [namedTone(wave[0])], toneB: namedTone(wave[1]) });
     burstAt(s, town, 'cry-wisp', { foot: e.position, seed: seed + 31, at: e.at, tones: [namedTone(wave[2])], toneB: namedTone(wave[0]) });
     const crowd = town.monsters().length > cryLookRules.crowd, puffs = crowd ? 5 : 10;
     for (let i = 0; i < puffs; ++i) {

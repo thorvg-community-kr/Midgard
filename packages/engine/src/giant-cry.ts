@@ -31,6 +31,8 @@ export const cryRules = {
   pause: [14, 18] as const,
   /** After its cry was cut short it tries again this much later. */
   broken: 7,
+  /** A boss's retry after its cry was cut short. */
+  bossBroken: 3,
   /** Seconds between any two brutes' cries anywhere, so a crowd of giants does not keep the whole horde heartened. */
   shared: 8,
   /** A brute is in a fight when it struck within this many seconds or one of Odin's stands this near. */
@@ -40,7 +42,7 @@ export const cryRules = {
   reach: 9,
   seconds: 5,
   /** A giant boss's: over the whole field, longer, on its own clock. */
-  boss: { reach: 60, seconds: 7, first: [6, 10] as const, pause: [20, 24] as const, near: 9 },
+  boss: { reach: 60, seconds: 7, first: [1.5, 3] as const, pause: [16, 20] as const, near: 9 },
   /** Seconds it holds the roar after the rear (the cry lasts the rear and this), standing still. */
   hold: 0.45,
   /** The cry's wave (the user, 2026-12-06: "a wave ... and the cry knocks allies back"): it runs out over the ground at
@@ -113,7 +115,9 @@ function struckHard(town: TownState, beast: Monster, from: number, boss: boolean
   const odin = odinOf(town)?.id ?? -2, heavy = (boss ? cryRules.bossHeavy : cryRules.heavy) * beast.vigor;
   for (const h of town.blows) {
     if (h.onPerson || h.creature !== beast.id || h.at < from || h.blocked) continue;
-    if (h.crit || h.strike === StrikeKind.Crush || h.damage >= heavy || (!boss && h.attacker === odin)) return true;
+    // A boss's cry is cut only by a crit or a blow worth a share of its health: a club's crush lands every second in a
+    // band with breakers and cut nearly every rear.
+    if (h.crit || (!boss && h.strike === StrikeKind.Crush) || h.damage >= heavy || (!boss && h.attacker === odin)) return true;
   }
   return false;
 }
@@ -134,7 +138,7 @@ export function forceCry(town: TownState, beast: Monster): void {
 function breakCry(town: TownState, beast: Monster, crier: Crier): void {
   crier.rearing = -1;
   crier.cried = crier.thrown = undefined;
-  crier.next = town.time + cryRules.broken;
+  crier.next = town.time + (isBoss(beast) ? cryRules.bossBroken : cryRules.broken);
   beast.windupUntil = -1;
 }
 /** The horn can interrupt an actual war cry. Other prepared attacks keep their own timing. */

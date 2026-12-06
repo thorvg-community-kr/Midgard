@@ -860,7 +860,10 @@ function choose(town: PatternTown, beast: Monster, state: PatternState): { id: P
   return null;
 }
 /** The pause after a pattern: shorter in the second phase. */
-const pauseOf = (beast: Monster): number => (phaseTwo(beast) ? phaseRules.pause : bossRules.pause);
+/** The pause between two patterns, as a share of `bossRules.pause` (phase one) and `phaseRules.pause` (phase two): the
+ * user, 2026-12-06, "bosses should use their skills more often". */
+export const patternGap = { one: 0.65, two: 0.6 };
+const pauseOf = (beast: Monster): number => (phaseTwo(beast) ? phaseRules.pause * patternGap.two : bossRules.pause * patternGap.one);
 /** Begins the next step of the pattern under way: roots the boss and lays the step's strikes, aimed afresh where the
  * pattern's aim can still be found (a swing follows the knot it is swung at), else where the pattern began. */
 function begin(town: PatternTown, beast: Monster, state: PatternState): void {

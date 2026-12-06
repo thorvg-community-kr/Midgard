@@ -61,7 +61,8 @@ function play(town: Town, boss: ReturnType<typeof staged>['boss'], id: PatternId
     for (const e of town.events) {
       if (e.serial <= from) continue;
       from = e.serial;
-      if (e.cue === CombatCue.Slam && !['boss:graves', 'boss:pull'].includes(e.text)) shapes.push(e.mark ?? round(e.position, e.radius));
+      // A charge's or a lunge's lane is struck by its body after the landing (the next pattern may come within the window).
+      if (e.cue === CombatCue.Slam && !['boss:graves', 'boss:pull', 'boss:charge', 'boss:lunge'].includes(e.text)) shapes.push(e.mark ?? round(e.position, e.radius));
     }
     if (!shapes.length) continue;
     landed += shapes.length;
