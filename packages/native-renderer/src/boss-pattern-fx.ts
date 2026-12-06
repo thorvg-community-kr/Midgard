@@ -138,7 +138,7 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
       // One streamlined wake of the ground's dust along the way it crashed through, and the ground broken where it stopped.
       if (shape.kind !== 'band') break;
       const length = distance(shape.from, shape.to), boss = bossAfield(town);
-      dashWake(s, town, { id: event.creature, from: shape.from, to: shape.to, start: at, end: at + patternRules.charge.dash, tall: boss ? monsterHeight(town, boss, s) : 80, seed, scuff: true });
+      dashWake(s, town, { id: boss?.id ?? event.creature, from: shape.from, to: shape.to, start: at, end: at + patternRules.charge.dash, tall: boss ? monsterHeight(town, boss, s) : 80, seed, scuff: true });
       breakGround(s, town, shape.to, 1, at + patternRules.charge.dash, seed + 900, family, { cracks: 5, chunks: 3 });
       thrownBack(s, town, { ...event, position: middle }, length / 2, seed);
       break;
@@ -151,7 +151,7 @@ export function showPatternStrike(s: WorldRendererState, town: Town, event: Comb
         snow = [namedTone('rimeCrest'), namedTone('snow')], edge = namedTone('bannerBlue.shade');
       // One wake of the ground's dust along the way it slid, in place of clods all along it.
       const boss = bossAfield(town);
-      dashWake(s, town, { id: event.creature, from: shape.from, to: shape.to, start: at, end: at + patternRules.lunge.dash, tall: boss ? monsterHeight(town, boss, s) : 80, seed: seed + 11, scuff: true });
+      dashWake(s, town, { id: boss?.id ?? event.creature, from: shape.from, to: shape.to, start: at, end: at + patternRules.lunge.dash, tall: boss ? monsterHeight(town, boss, s) : 80, seed: seed + 11, scuff: true });
       burstAt(s, town, 'slam-chunk', { foot: shape.to, seed: seed + 700, at: at + 0.25, tones: snow, toneB: edge, change: { count: few ? 6 : 12, speed: [60, 120], size: [2.4, 3.6] } });
       // A low cloud of snow thrown up where it stops.
       burstAt(s, town, 'boss-breath', { foot: shape.to, lift: 6, seed: seed + 703, at: at + 0.25, change: { spread: Math.PI, speed: [30, 70], count: few ? 3 : 5 } });

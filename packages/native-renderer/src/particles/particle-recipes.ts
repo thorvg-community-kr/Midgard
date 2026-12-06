@@ -1144,15 +1144,15 @@ export const recipes = {
   },
   /** B: a low bank, its puffs wide and packed so their lit tops read as one billowing edge. */
   'dash-bank': {
-    shape: 'puff', count: 1, life: [0.7, 0.8], motion: 'ease', travel: 'out', speed: [1, 3], spread: 0.4,
-    squash: 0.45, scatter: [0.6, 0.2], rise: -3, drift: 2, wind: 3, align: 'upright', size: [2.6, 3], aspect: 0.9,
-    uneven: true, sizeCurve: 'swell', start: 0.6, end: 1.3, tones: ['bone'], layer: 1, held: 3, tier: Ground,
+    shape: 'puff', count: 1, life: [0.8, 0.9], motion: 'ease', travel: 'out', speed: [1, 3], spread: 0.4,
+    squash: 0.45, scatter: [0.6, 0.2], rise: -1.2, drift: 2, wind: 3, align: 'upright', size: [2.2, 2.6], aspect: 0.9,
+    uneven: true, sizeCurve: 'swell', start: 0.3, end: 1.6, tones: ['bone'], layer: 1, held: 3, tier: Ground,
     priority: Priority.Crowd, cap: 200, fade: 'alpha', skipWithReducedMotion: true,
   },
   'dash-bank-under': {
-    shape: 'puff', count: 1, life: [0.75, 0.85], motion: 'ease', travel: 'out', speed: [1, 2], spread: 0.4,
-    squash: 0.45, scatter: [0.6, 0.2], rise: 0, drift: 2, wind: 3, align: 'upright', size: [2.9, 3.3], aspect: 0.7,
-    uneven: true, sizeCurve: 'swell', start: 0.62, end: 1.3, tones: ['bone.shade'], layer: 0, held: 3, tier: Ground,
+    shape: 'puff', count: 1, life: [0.85, 0.95], motion: 'ease', travel: 'out', speed: [1, 2], spread: 0.4,
+    squash: 0.45, scatter: [0.6, 0.2], rise: -0.6, drift: 2, wind: 3, align: 'upright', size: [2.4, 2.8], aspect: 0.75,
+    uneven: true, sizeCurve: 'swell', start: 0.32, end: 1.6, tones: ['bone.shade'], layer: 0, held: 3, tier: Ground,
     priority: Priority.Crowd, cap: 200, fade: 'alpha', skipWithReducedMotion: true,
   },
   /** C: a plume thrown up and back off the ground, a rally car's roost: tall puffs flung along the caller's angle. */

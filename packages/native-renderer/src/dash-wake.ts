@@ -26,7 +26,9 @@ export const dashDustRules = {
   /** A: puffs along a lane at most, the share of the width they stand apart. */
   comet: { most: 5, apart: 1.3 },
   /** B: the share of the width its puffs stand apart (packed into one bank). */
-  bank: { apart: 0.32, most: 40 },
+  /** B: the share of the width its puffs stand apart; the share of the way walked (and at least this share of the width)
+   * it ends behind the body; seconds standing that end a dash early; most puffs a dash. */
+  bank: { apart: 0.45, lag: 0.1, heels: 0.3, stall: 0.12, most: 40 },
   /** C: plumes along a lane. */
   plumes: [3, 4] as const,
 };
@@ -54,6 +56,22 @@ export const dashWakeRules = {
   lane: 1.2,
 };
 interface Dash { id: number; from: Point; to: Point; start: number; end: number }
+/** A dash's body for the bank: a creature's id, or a person's with `person`. */
+interface Body { body?: number; person?: boolean }
+interface Bank {
+  d: Dash & { seed: number }; body: number; person: boolean; scale: number; width: number;
+  lit: number[]; shade: number[]; back: number;
+  /** The body's sampled way: tile points and the screen pixels walked to each. */
+  path: { at: Point; walked: number }[];
+  /** Screen pixels along its way where the next puff is born, as a count of puffs born. */
+  born: number; moved: number; done: boolean;
+}
+const bankList = new WeakMap<WorldRendererState, Bank[]>();
+const banks = (s: WorldRendererState): Bank[] => {
+  let list = bankList.get(s);
+  if (!list) bankList.set(s, (list = []));
+  return list;
+};
 const dashes = new WeakMap<WorldRendererState, Dash[]>();
 const keep = (s: WorldRendererState, now: number) => {
   const list = (dashes.get(s) ?? []).filter((d) => d.end + dashWakeRules.linger > now);
@@ -62,7 +80,7 @@ const keep = (s: WorldRendererState, now: number) => {
 };
 
 /** A dash of creature `id` (−1 none) from `from` to `to` over `start`..`end` by a dasher `tall` pixels high. */
-export function dashWake(s: WorldRendererState, town: Town, d: Dash & { tall: number; seed: number; scuff?: boolean }): void {
+export function dashWake(s: WorldRendererState, town: Town, d: Dash & Body & { tall: number; seed: number; scuff?: boolean }): void {
   keep(s, town.clock()).push({ id: d.id, from: d.from, to: d.to, start: d.start, end: d.end });
   if (s.reducedMotion || Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y) < dashWakeRules.shortest) return;
   const a = project(d.from.x, d.from.y), b = project(d.to.x, d.to.y),
@@ -83,7 +101,7 @@ export function dashWake(s: WorldRendererState, town: Town, d: Dash & { tall: nu
 }
 const lerp = (d: Dash, u: number): Point => ({ x: d.from.x + (d.to.x - d.from.x) * u, y: d.from.y + (d.to.y - d.from.y) * u });
 /** The study looks A, B and C: puffs of the ground's dust born as the body passes each point of its lane. */
-function cloudLook(s: WorldRendererState, town: Town, d: Dash & { seed: number }, long: number, width: number, back: number, ground: string): void {
+function cloudLook(s: WorldRendererState, town: Town, d: Dash & Body & { seed: number }, long: number, width: number, back: number, ground: string): void {
   const r = dashDustRules, scale = Math.max(r.least, width / r.unit), lit = [namedTone(ground)], shade = [namedTone(`${ground}.shade`)],
     when = (u: number) => d.start + (d.end - d.start) * u,
     puff = (name: RecipeName, under: RecipeName, u: number, k: number, size: number, extra: Partial<Recipe> = {}, angle = back) => {
@@ -101,14 +119,8 @@ function cloudLook(s: WorldRendererState, town: Town, d: Dash & { seed: number }
     }
     puff('dash-cloud', 'dash-cloud-under', 1, 99, scale * 1.05, { count: 3, life: [0.65, 0.8], spread: 1.1 });
   } else if (r.look === 'b') {
-    // A bank: puffs packed along the lane, low at its start and tallest at the body, all thinning away together.
-    const n = Math.max(3, Math.min(r.bank.most, Math.round(long / (width * r.bank.apart)))), gone = d.end + 0.55;
-    for (let k = 0; k <= n; k++) {
-      const u = k / n, size = scale * (0.3 + 0.7 * Math.pow(u, 0.7)) * (0.85 + 0.3 * hash01(d.seed, k, 0xb4)),
-        life = Math.max(0.3, gone - when(u));
-      puff('dash-bank', 'dash-bank-under', u, k, size, { life: [life, life + 0.08] });
-    }
-    puff('dash-cloud', 'dash-cloud-under', 1, 99, scale * 0.95, { count: 2, life: [0.6, 0.72], spread: 0.9 });
+    // The bank is laid frame by frame from where the body really is (`updateDashWakes`).
+    banks(s).push({ d, body: d.body ?? d.id, person: !!d.person, scale, width, lit, shade, back, path: [{ at: { ...d.from }, walked: 0 }], born: 0, moved: -1, done: false });
   } else {
     // Plumes: three or four flung up and back, the largest at the launch and the stop.
     const n = r.plumes[0] + Math.floor(hash01(d.seed, 0, 0xc1) * (r.plumes[1] - r.plumes[0] + 1)),
@@ -119,6 +131,73 @@ function cloudLook(s: WorldRendererState, town: Town, d: Dash & { seed: number }
       puff('dash-plume', 'dash-plume-under', u, k, scale * (end ? 0.62 : 0.45), end && k === n - 1 ? { count: 5, spread: 0.5 } : {}, up);
     }
   }
+}
+/** Lays each running bank from the body's presented position this frame: a puff each `bank.apart` of the width it has
+ * really walked, laid a little behind it (never past it), born small and growing as it ages, so the back of the bank,
+ * the oldest, is the largest; when the body stops, is felled or its dash is over, a last puff where it really stopped. */
+export function updateDashWakes(s: WorldRendererState, town: Town): void {
+  const list = bankList.get(s);
+  if (!list?.length) return;
+  const now = town.clock(), r = dashDustRules;
+  for (const b of list) {
+    // The presented clock runs a little behind the engine's: the body may already be on its way at the dash's start.
+    if (b.done || now < b.d.start - 0.1) continue;
+    const who = b.person ? town.folk.find((p) => p.id === b.body) : b.body >= 0 ? town.creature?.(b.body) : undefined,
+      alive = !!who && who.health > 0, last = b.path.at(-1)!;
+    if (alive) {
+      const at = { ...who!.position }, q = project(at.x, at.y);
+      {
+        const p = project(last.at.x, last.at.y), step = Math.hypot(q.x - p.x, q.y - p.y);
+        if (step > 0.3) { b.path.push({ at, walked: last.walked + step }); b.moved = now; }
+      }
+    }
+    const walked = b.path.at(-1)?.walked ?? 0, lag = Math.max(r.bank.lag * walked, r.bank.heels * b.width),
+      over = !alive || now > b.d.end + 0.15 || (b.moved >= 0 && now - b.moved > r.bank.stall),
+      apart = Math.max(b.width, r.least * r.unit) * r.bank.apart, reach = walked - lag;
+    while (reach >= b.born * apart && b.born < r.bank.most) {
+      puffBank(s, town, b, pointAt(b, b.born * apart), b.born, now);
+      trace(b.born * apart, walked, false);
+      b.born += 1;
+    }
+    if (over) {
+      b.done = true;
+      dashBankEnds.push({ alive, walked, samples: b.path.length, born: b.born, late: now - b.d.end, plan: Math.hypot(b.d.to.x - b.d.from.x, b.d.to.y - b.d.from.y), tiles: b.path.length ? Math.hypot(b.path.at(-1)!.at.x - b.path[0].at.x, b.path.at(-1)!.at.y - b.path[0].at.y) : 0, id: b.body });
+      if (dashBankEnds.length > 50) dashBankEnds.shift();
+      if (reach > 0 && b.born > 0) {
+        const end = pointAt(b, reach);
+        puffBank(s, town, b, end, b.born, now);
+        trace(reach, walked, true);
+        burstAt(s, town, 'dash-cloud-under', { foot: end, seed: b.d.seed + 97, angle: b.back, scale: b.scale * 0.8, dx: 0.4 * b.scale, dy: 0.5 * b.scale, tones: b.shade, change: stopPuff });
+        burstAt(s, town, 'dash-cloud', { foot: end, seed: b.d.seed + 97, angle: b.back, scale: b.scale * 0.8, tones: b.lit, change: stopPuff });
+      }
+    }
+  }
+  bankList.set(s, list.filter((b) => !b.done));
+}
+/** For the studies: each bank puff's screen pixels along the way, against the body's at that frame (the last 200). */
+export const dashWakeTrace: { puff: number; body: number; stop: boolean }[] = [];
+const trace = (puff: number, body: number, stop: boolean) => {
+  dashWakeTrace.push({ puff, body, stop });
+  if (dashWakeTrace.length > 200) dashWakeTrace.shift();
+};
+/** For the studies: how each bank ended. */
+export const dashBankEnds: { alive: boolean; walked: number; samples: number; born: number; late: number; plan: number; tiles: number; id: number }[] = [];
+const stopPuff = { count: 2, life: [0.6, 0.72], spread: 0.9 } as Partial<Recipe>;
+/** The tile point `walked` screen pixels along a bank's sampled way. */
+function pointAt(b: Bank, walked: number): Point {
+  const path = b.path;
+  for (let i = 1; i < path.length; i++)
+    if (path[i].walked >= walked) {
+      const a = path[i - 1], c = path[i], u = (walked - a.walked) / Math.max(1e-6, c.walked - a.walked);
+      return { x: a.at.x + (c.at.x - a.at.x) * u, y: a.at.y + (c.at.y - a.at.y) * u };
+    }
+  return { ...path[0].at };
+}
+function puffBank(s: WorldRendererState, town: Town, b: Bank, foot: Point, k: number, now: number): void {
+  const size = b.scale * (0.85 + 0.3 * hash01(b.d.seed, k, 0xb4)), seed = (b.d.seed * 31 + k * 7919) >>> 0,
+    burst = { foot, seed, at: now, angle: b.back, scale: size };
+  burstAt(s, town, 'dash-bank-under', { ...burst, dx: 0.3 * size, dy: 0.3 * size, tones: b.shade });
+  burstAt(s, town, 'dash-bank', { ...burst, tones: b.lit });
 }
 /** A few patches of bare earth scraped along a boss's lane, staggered along it and across it, each laid once the body has
  * passed its far end, lying a few seconds. */

@@ -10,7 +10,7 @@ import type { Town } from '../../engine/src/town';
 import type { TownState } from '../../engine/src/town-state';
 import { burstAt, burstAlong, burstOver, streamAt } from './particles/particle-emitters';
 import type { WorldRendererState } from './world-renderer-state';
-import { dashWake } from './dash-wake';
+import { dashWake, updateDashWakes } from './dash-wake';
 import { monsterHeight } from './monster-rank-look';
 
 /** Casts farther than this from Odin are not drawn; at most `most` patches burn in the picture. */
@@ -78,6 +78,7 @@ export function updateFoeSkillFx(s: WorldRendererState, town: Town): void {
   let state = seen.get(s);
   if (!state || state.town !== town) seen.set(s, (state = { town, begun: -1, landed: new Set() }));
   const now = town.clock(), odin = odinOf(town), engine = town as unknown as TownState;
+  updateDashWakes(s, town);
   const near = (c: FoeCast) => !odin || distance(c.from, odin.position) <= foeSkillLook.reach;
   for (const c of foeCasts(engine)) {
     if (c.serial > state.begun) {

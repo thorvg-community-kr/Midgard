@@ -15,11 +15,13 @@ const args = process.argv.slice(2),
   looks = opt('looks', 'now,a,b,c').split(','),
   only = opt('only', 'lunge,charge,raider,child').split(','),
   zooms = opt('zooms', '2.46,4').split(',').map(Number),
+  tag = opt('tag', ''),
   fps = 15;
 const skills = {
   charge: { title: "Skeleton king's charge", seconds: 2.4, box: [1440, 900] },
   lunge: { title: "Frost giant lord's lunge", seconds: 2.0, box: [1440, 900] },
   raider: { title: "Rime dead's Charge", seconds: 1.6, box: [900, 560] },
+  'raider-early': { title: "Rime dead's Charge stopped early (its mark 1.5 tiles off)", seconds: 1.6, box: [900, 560] },
   child: { title: "Tree child's Piercing charge", seconds: 1.4, box: [900, 560] },
 };
 const server = await createServer({
@@ -76,6 +78,7 @@ try {
       let k = 0;
       while (t.time < until - 1e-6) {
         mod.odin.health = 1; mod.odin.path = []; mod.odin.position = { ...home };
+        for (const [q, w] of window.pinFolk ?? []) { q.position = { ...w }; q.path = []; }
         for (const p of t.folk) if (p !== mod.odin && p.health > 0) p.health = Math.max(p.health, 1e3);
         for (const f of t.beasts) f.health = Math.max(f.health, f.vigor ?? 1e3);
         t.advance(1 / 60);
@@ -103,7 +106,8 @@ try {
     };
     window.stage = (skill, zoom) => {
       const { daysPerStep, firstBossDay, secondBossDay } = mod.steps.stepRules;
-      const day = { charge: daysPerStep + secondBossDay, lunge: daysPerStep + firstBossDay, raider: 2, child: 2 }[skill];
+      const day = { charge: daysPerStep + secondBossDay, lunge: daysPerStep + firstBossDay, raider: 2, 'raider-early': 2, child: 2 }[skill];
+      window.pinFolk = [];
       clean(day);
       if (skill === 'charge' || skill === 'lunge') {
         const slot = skill === 'charge' ? 3 : 2;
@@ -126,7 +130,7 @@ try {
         return !!begun;
       }
       const R = mod.ranks.MonsterRank;
-      if (skill === 'raider') {
+      if (skill === 'raider' || skill === 'raider-early') {
         Object.assign(mod.foe.foeSkillRules.cooldown, { least: 0.3, most: 0.5 });
         mod.foe.foeSkillRules.earlySlow = 1;
         for (let i = 0; i < 4; ++i) { const p = mod.sprouts.makeSprout(t, 0, at(home, -0.6, (i - 1.5) * 0.6), 'warrior'); p.path = []; }
@@ -145,7 +149,15 @@ try {
         const n0 = mod.foe.foeCasts(t).length;
         let c = null;
         for (let i = 0; i < 900 && !c; ++i) { if (!f.windupUntil || f.windupUntil < t.time) f.position = { ...start }; step(1 / 60, 1); c = mod.foe.foeCasts(t).slice(n0).find((k) => k.skill === mod.foe.FoeSkill.Charge); }
+        window.probe = { f, from: { ...c.from }, most: 0, cast: c };
+        window.pinFolk = t.folk.filter((q) => q !== mod.odin).map((q) => [q, { ...q.position }]);
         if (!c) return 'raider: skill ' + mod.foe.foeSkillOf(t, f) + ' casts ' + mod.foe.foeCasts(t).length;
+        if (skill === 'raider-early') {
+          // Its mark steps up to 1.5 tiles off along its lane: the Charge ends when its body reaches it.
+          const g = Math.hypot(c.to.x - c.from.x, c.to.y - c.from.y), u = 1.5 / g, near = { x: c.from.x + (c.to.x - c.from.x) * u, y: c.from.y + (c.to.y - c.from.y) * u };
+          for (const q of t.folk) if (q !== mod.odin) { q.position = { x: near.x + (q.id % 3 - 1) * 0.3, y: near.y + (q.id % 2) * 0.3 }; q.path = []; }
+          window.pinFolk = t.folk.filter((q) => q !== mod.odin).map((q) => [q, { ...q.position }]);
+        }
         window.focus = c ? { x: (c.from.x + c.to.x) / 2 - 0.3, y: (c.from.y + c.to.y) / 2 - 0.3 } : home;
         view(focus, zoom);
         return !!c;
@@ -171,23 +183,26 @@ try {
   });
   const made = [];
   for (const look of looks) {
-    await page.evaluate((look) => { mod.dust.dashDustRules.look = look; }, look);
+    await page.evaluate((look) => { mod.dust.dashDustRules.look = look; mod.dust.dashWakeTrace.length = 0; }, look);
     for (const skill of only) for (const zoom of zooms) {
       const ok = await page.evaluate(({ skill, zoom }) => window.stage(skill, zoom), { skill, zoom });
-      const name = `${skill}-${look}-${zoom}`, dir = resolve(out, 'frames', name);
+      const name = `${skill}-${look}${tag}-${zoom}`, dir = resolve(out, 'frames', name);
       await rm(dir, { recursive: true, force: true });
       await mkdir(dir, { recursive: true });
       const [w, h] = skills[skill].box.map((v) => Math.round(v * (zoom < 3 ? 0.7 : 1)));
       const n = Math.round(skills[skill].seconds * fps);
       for (let i = 0; i < n; i++) {
-        const box = await page.evaluate(({ w, h }) => { step(1 / 15, 2); goldfantasy.host.render((window.shotClock += 1 / 600)); return clip(focus, w, h); }, { w, h });
+        const box = await page.evaluate(({ w, h }) => { step(1 / 15, 2); if (window.probe) probe.most = Math.max(probe.most, Math.hypot(probe.f.position.x - probe.from.x, probe.f.position.y - probe.from.y)); goldfantasy.host.render((window.shotClock += 1 / 600)); return clip(focus, w, h); }, { w, h });
         await page.screenshot({ path: resolve(dir, `${String(i).padStart(3, '0')}.png`), clip: box });
       }
       const gif = resolve(out, `${name}.gif`);
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', resolve(dir, '%03d.png'),
         '-vf', 'scale=min(720\\,iw):-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none', '-loop', '0', gif]);
       made.push({ skill, look, zoom, file: `${name}.gif`, ok });
-      console.log(name, ok);
+      // Every bank puff laid behind its body: screen pixels along the way, the puff's against the body's.
+      const [laid, banks, probe] = await page.evaluate(() => { const p = window.probe; window.probe = null; return [mod.dust.dashWakeTrace.splice(0), mod.dust.dashBankEnds.splice(0), p && { fid: p.f.id, cid: p.cast.creature, most: p.most, start: p.cast.start, contact: p.cast.contact, to: p.cast.to, from: p.from }]; });
+      const past = laid.filter((l) => l.puff > l.body + 0.5).length, ends = laid.filter((l) => l.stop).map((l) => `${Math.round(l.puff)}/${Math.round(l.body)}`);
+      console.log(name, ok, 'puffs', laid.length, 'past the body', past, 'stop (puff/body px)', ends.join(' '), JSON.stringify(banks), JSON.stringify(probe));
     }
   }
   const order = ['now', 'a', 'b', 'c'].filter((l) => looks.includes(l)), label = { now: 'Now', a: 'A · comet', b: 'B · bank', c: 'C · plumes' };
@@ -195,7 +210,7 @@ try {
     const m = made.find((x) => x.skill === skill && x.look === l && x.zoom === zoom);
     return `<figure><img src="${m?.file}"><figcaption>${label[l]}${m?.ok ? '' : ' (not staged)'}</figcaption></figure>`;
   }).join('')}</div>`)).join('\n');
-  await writeFile(resolve(out, 'index.html'), `<!doctype html><meta charset=utf-8><title>Dash dust</title><style>body{background:#1d1b2a;color:#eee;font:14px sans-serif;margin:16px}.row{display:flex;gap:10px;flex-wrap:wrap}figure{margin:0}img{display:block;max-width:100%}figcaption{padding:4px 0 14px}</style><h1>A dash's dust: Now / A / B / C</h1>${rows}`);
+  if (!tag) await writeFile(resolve(out, 'index.html'), `<!doctype html><meta charset=utf-8><title>Dash dust</title><style>body{background:#1d1b2a;color:#eee;font:14px sans-serif;margin:16px}.row{display:flex;gap:10px;flex-wrap:wrap}figure{margin:0}img{display:block;max-width:100%}figcaption{padding:4px 0 14px}</style><h1>A dash's dust: Now / A / B / C</h1>${rows}`);
   if (errors.length) console.log(errors.slice(0, 8));
 } finally {
   await browser?.close();

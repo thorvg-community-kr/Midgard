@@ -42,7 +42,7 @@ function lance(s: WorldRendererState, town: Town, cast: KindCast, go: number): v
     });
   burstAt(s, town, 'land-dust', { foot: cast.from, seed: cast.serial * 7 + 1, at: cast.contact - go });
   // One thin wake of dust along the way it drove, sized by its tier (a child is 16 pixels tall at its first).
-  dashWake(s, town, { id: -1, from: cast.from, to: cast.to, start: cast.contact - go, end: cast.contact, tall: 16 * (1 + 0.25 * (cast.tier - 1)), seed: cast.serial * 7 + 3 });
+  dashWake(s, town, { id: -1, body: cast.person, person: true, from: cast.from, to: cast.to, start: cast.contact - go, end: cast.contact, tall: 16 * (1 + 0.25 * (cast.tier - 1)), seed: cast.serial * 7 + 3 });
   burstAt(s, town, 'land-dust', { foot: cast.to, seed: cast.serial * 7 + 2, at: cast.contact, change: { count: 2 } });
 }
 function landing(s: WorldRendererState, town: Town, cast: KindCast, heavy: boolean): void {
